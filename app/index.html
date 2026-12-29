@@ -515,7 +515,7 @@ const TIPO_INFO = {
 // Tipos que se pueden crear ("Retiro de bodega" ya no: se pide como Compra MITT)
 const tiposCreables = () => (S.boot.tiposCreables || ['COMPRA', 'EMERGENTE', 'COTIZACION']).filter(k => S.boot.tipos[k]);
 // Supervisores y clientes ven en "Mis pendientes" todas sus abiertas, en dos bloques
-const pendientesEnBloques = () => { const r = (S.boot && S.boot.usuario.roles) || []; return r.indexOf('SOLICITANTE') >= 0 || r.indexOf('CLIENTE') >= 0; };
+const pendientesEnBloques = () => { const r = (S.boot && S.boot.usuario.roles) || []; return ['SOLICITANTE', 'CLIENTE', 'PREVENCIONISTA'].some(x => r.indexOf(x) >= 0); };
 const esAntigua = s => !!s.estado_antiguo || ((S.boot && S.boot.estadosAntiguos) || []).indexOf(s.estado) >= 0;
 const maxFotos = () => (S.boot && S.boot.maxFotos) || 3;
 const fotosDe = s => (s.fotos && s.fotos.length) ? s.fotos : (s.foto_url ? String(s.foto_url).split(/\s*\n\s*/).filter(Boolean) : []);
@@ -942,7 +942,7 @@ document.addEventListener('visibilitychange', () => {
 function vacioHTML(){
   if (S.texto) return `<div class="vacio"><b>Sin resultados para “${esc(S.texto)}”.</b>Prueba con el ID, el equipo o el nombre del material.</div>`;
   if (S.vista === 'pendientes') return '<div class="vacio"><b>No tienes nada pendiente.</b>' + (pendientesEnBloques()
-    ? 'Aquí aparecen todas tus solicitudes abiertas y las de tu contrato: arriba las que te toca mover (responder, aceptar una alternativa, recibir) y abajo las que están en manos de otros.'
+    ? 'Aquí aparecen todas tus solicitudes abiertas' + (tieneEquipo() ? ' y las de tu contrato' : '') + ': arriba las que te toca mover (responder, aceptar una alternativa, recibir) y abajo las que están en manos de otros.'
     : 'Cuando una solicitud quede en tus manos para cotizar, aprobar, comprar o entregar, aparece aquí.') + '</div>';
   if (S.vista === 'mias' && tieneEquipo()) return '<div class="vacio"><b>Tu contrato no tiene solicitudes abiertas.</b>Aquí aparecen todas las solicitudes de ' + esc(S.boot.usuario.contratos.join(', ')) + ', las hayas creado tú o otro supervisor.</div>';
   if (S.vista === 'mias') return '<div class="vacio"><b>No tienes solicitudes abiertas.</b>Usa “Nueva solicitud” para registrar un pedido con su responsable y plazo.</div>';
