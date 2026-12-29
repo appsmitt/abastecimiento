@@ -311,14 +311,20 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 .metricas div{border-color:var(--linea)}
 /* Barra superior: el vidrio va en ::before para que las pestañas puedan quedar fijas abajo */
 .barra{background:none}
-.barra::before{content:"";position:absolute;inset:calc(-1 * env(safe-area-inset-top,0px)) 0 0;z-index:-1;background:color-mix(in srgb,var(--barra) 80%,transparent);
+.barra::before{content:"";position:absolute;inset:-160px 0 0;z-index:-1;background:color-mix(in srgb,var(--barra) 80%,transparent);
   -webkit-backdrop-filter:var(--desenfoque);backdrop-filter:var(--desenfoque);box-shadow:0 1px 0 rgba(255,255,255,.10),0 6px 20px rgba(0,0,0,.10)}
 .barra select{border-radius:12px;background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.20)}
 .pestanas .n{display:inline-flex;align-items:center;justify-content:center;height:22px;border-radius:11px;font-weight:700;line-height:1}
 /* Barra inferior flotante (celular) */
+/* iPhone: una barra fija dentro de otra "sticky", con desplazamiento propio y desenfoque, queda en blanco al deslizar.
+   Por eso aquí .barra no forma caja, lo que se pega arriba es .barra-in, y las pestañas van sin desenfoque. */
 @media (max-width:699px){
+  .barra{display:contents}
+  .barra::before{display:none}
+  .barra-in{position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+  .barra-in::before{content:"";position:absolute;inset:-160px 0 0;z-index:-1;background:color-mix(in srgb,var(--barra) 92%,transparent);box-shadow:0 1px 0 rgba(255,255,255,.10),0 6px 20px rgba(0,0,0,.10)}
   .pestanas{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:7;padding:6px;gap:2px;border-radius:22px;scrollbar-width:none;
-    background:color-mix(in srgb,var(--sup) 82%,transparent);-webkit-backdrop-filter:var(--desenfoque);backdrop-filter:var(--desenfoque);border:1px solid var(--glass-b);box-shadow:var(--sombra)}
+    background:color-mix(in srgb,var(--sup) 96%,transparent);border:1px solid var(--glass-b);box-shadow:var(--sombra)}
   .pestanas::-webkit-scrollbar{display:none}
   .pestanas button{min-height:46px;padding:0 13px;border:0;border-radius:16px;color:var(--tinta2)}
   .pestanas button[aria-selected="true"]{color:var(--tinta);background:color-mix(in srgb,var(--senal) 24%,transparent)}
