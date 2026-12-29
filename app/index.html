@@ -63,6 +63,12 @@ textarea{min-height:84px;resize:vertical}
 .btn.chico{min-height:36px;padding:6px 12px;font-size:15px}
 .btn[disabled]{opacity:.55;cursor:wait}
 .botones{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.ver-clave{display:block;margin:-6px 0 12px;padding:8px 0;min-height:40px;border:0;background:none;color:var(--tinta);font-weight:600;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.requisitos{list-style:none;margin:0 0 14px;padding:0;font-size:15px;color:var(--tinta2)}
+.requisitos li{display:flex;align-items:center;gap:8px;padding:3px 0}
+.requisitos li::before{content:"";flex:none;width:18px;height:18px;border:2px solid currentColor;border-radius:50%;font-size:12px;font-weight:700;line-height:14px;text-align:center}
+.requisitos li.ok{color:var(--ok);font-weight:600}
+.requisitos li.ok::before{content:"✓"}
 .ancho{width:100%}
 
 /* Barra superior */
@@ -574,22 +580,24 @@ function pintarLogin(msg){
   <main class="login">
     <div class="marca-login"><span class="logo" role="img" aria-label="MITT"></span> Abastecimiento</div>
     <h1>Solicitudes de materiales</h1>
-    <p class="sub">Cada pedido con responsable, estado y plazo. Entra con tu RUT y tu PIN.</p>
+    <p class="sub">Cada pedido con responsable, estado y plazo. Entra con tu RUT y tu PIN o contraseña.</p>
     ${msg ? `<p class="error">${esc(msg)}</p>` : ''}
     <form id="fLogin">
       <label>RUT<input name="rut" inputmode="text" autocomplete="username" required placeholder="12.345.678-9" autocapitalize="characters"></label>
-      <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required maxlength="8"></label>
+      <label>PIN o contraseña<input name="pin" type="password" maxlength="64" autocapitalize="none" autocorrect="off" spellcheck="false" required autocomplete="current-password"></label>
+      ${verClaveHTML}
       <button class="btn primario ancho" type="submit">Ingresar</button>
     </form>
     <div class="botones" style="margin-top:14px"><button class="btn ancho" id="btnRegistro" type="button">Solicitar acceso</button>${botonInstalarHTML()}</div>
-    <p class="nota">${EN_GAS ? '¿Olvidaste tu PIN? Pide al administrador que lo restablezca; te dará uno temporal.' : 'Vista de demostración: usa cualquier RUT válido y cualquier PIN. Entras como administrador con datos de ejemplo.'}</p>
+    <p class="nota">${EN_GAS ? '¿Olvidaste tu PIN o contraseña? Pide al administrador que lo restablezca; te dará un PIN temporal.' : 'Vista de demostración: usa cualquier RUT válido y cualquier PIN. Entras como administrador con datos de ejemplo.'}</p>
   </main>`;
   campoRut($('[name=rut]'));
+  conectarVerClave($('#fLogin'));
   $('#btnRegistro').addEventListener('click', pintarRegistro);
   const bi = $('#btnInstalar'); if (bi) bi.addEventListener('click', pintarInstalar);
   $('#fLogin').addEventListener('submit', async ev => {
     ev.preventDefault();
-    const f = new FormData(ev.target), b = ev.target.querySelector('button');
+    const f = new FormData(ev.target), b = ev.target.querySelector('button[type=submit]');
     if (!rutValido(f.get('rut'))){ aviso('El RUT no es válido. Revisa el dígito verificador.', true); return; }
     b.disabled = true;
     try {
@@ -670,11 +678,85 @@ function conectarFormPin(raiz, alTerminar){
     catch(e){ b.disabled = false; }
   });
 }
+/* ---------- Contraseña segura (opcional) ----------
+   Las mismas reglas de claveValida_ en Código.js: el servidor las vuelve a revisar. */
+const REQ_CLAVE = [
+  ['Al menos 8 caracteres', c => c.length >= 8],
+  ['Una letra mayúscula', c => /[A-ZÁÉÍÓÚÜÑ]/.test(c)],
+  ['Una letra minúscula', c => /[a-záéíóúüñ]/.test(c)],
+  ['Un número', c => /\d/.test(c)]
+];
+const claveCumple = c => REQ_CLAVE.every(r => r[1](c));
+const verClaveHTML = '<button type="button" class="ver-clave" aria-pressed="false">Mostrar contraseña</button>';
+function conectarVerClave(form){
+  const b = $('.ver-clave', form), campos = $$('input[type=password]', form);
+  b.addEventListener('click', () => {
+    const ver = b.getAttribute('aria-pressed') !== 'true';
+    campos.forEach(i => { i.type = ver ? 'text' : 'password'; });
+    b.setAttribute('aria-pressed', ver); b.textContent = ver ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  });
+}
+// actual: etiqueta del campo de la clave actual ('' si ya se conoce porque acaba de entrar con un PIN temporal)
+function formClaveHTML(actual, rut){
+  const campo = (t, n, auto) => `<label>${t}<input name="${n}" type="password" maxlength="64" autocapitalize="none" autocorrect="off" spellcheck="false" required autocomplete="${auto}"></label>`;
+  return `<form id="fClave">
+    <input name="usuario" autocomplete="username" value="${esc(rut || '')}" readonly tabindex="-1" style="display:none">
+    ${actual ? campo(actual, 'actual', 'current-password') : ''}
+    ${campo('Contraseña nueva', 'nueva', 'new-password')}
+    <ul class="requisitos">${REQ_CLAVE.map(r => `<li>${r[0]}</li>`).join('')}</ul>
+    ${campo('Repite la contraseña nueva', 'nueva2', 'new-password')}
+    ${verClaveHTML}
+    <p class="estado-linea" style="margin:0 0 14px">También puedes usar símbolos como ! # o $, pero no son obligatorios.</p>
+    <button class="btn primario" type="submit">Guardar contraseña</button>
+  </form>`;
+}
+function conectarFormClave(raiz, alTerminar){
+  const f = $('#fClave', raiz), items = $$('.requisitos li', f);
+  conectarVerClave(f);
+  f.nueva.addEventListener('input', () => items.forEach((li, i) => li.classList.toggle('ok', REQ_CLAVE[i][1](f.nueva.value.trim()))));
+  f.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const nueva = f.nueva.value.trim(), b = $('button[type=submit]', f);
+    if (!claveCumple(nueva)){ aviso('A la contraseña le falta cumplir los requisitos de la lista.', true); f.nueva.focus(); return; }
+    if (nueva !== f.nueva2.value.trim()){ aviso('Las contraseñas nuevas no coinciden.', true); f.nueva2.focus(); return; }
+    b.disabled = true;
+    try {
+      await llamar('cambiarClave', S.token, f.actual ? f.actual.value : S.pinTemporal, nueva);
+      S.pinTemporal = null; S.alCerrar = null;
+      if (S.boot) Object.assign(S.boot.usuario, { claveSegura: true, sugerirClave: false });
+      aviso('Listo. Desde ahora entras con tu contraseña nueva.'); alTerminar();
+    } catch(e){ b.disabled = false; }
+  });
+}
+// Sugerencia al entrar para quien sigue con PIN. Cerrarla de cualquier forma cuenta como "Ahora no": vuelve a los 30 días.
+function sugerirClave(){
+  const cab = t => `<div class="cab"><h2 class="det-titulo" style="margin:0">${t}</h2><button class="cerrar" aria-label="Cerrar">×</button></div>`;
+  const inn = pintarHoja(`${cab('¿Quieres una contraseña más segura?')}
+    <p>Hoy entras con un PIN. Si quieres, puedes cambiarlo por una contraseña con letras y números, más difícil de adivinar.</p>
+    <p class="estado-linea">Es opcional: si no la cambias, tu PIN sigue funcionando igual. También puedes hacerlo después en <b>Cuenta</b>.</p>
+    <div class="botones" style="margin-top:16px"><button class="btn primario" id="btnClaveSi" type="button">Cambiar ahora</button><button class="btn" id="btnClaveNo" type="button">Ahora no</button></div>`);
+  S.boot.usuario.sugerirClave = false;
+  S.alCerrar = () => { if (S.token) api('posponerClave', S.token).catch(() => {}); };
+  $('#btnClaveNo', inn).addEventListener('click', cerrarHoja);
+  $('#btnClaveSi', inn).addEventListener('click', () => {
+    const f = pintarHoja(cab('Crea tu contraseña') + '<div style="margin-top:14px">' + formClaveHTML('PIN actual', S.boot.usuario.id) + '</div>');
+    conectarFormClave(f, cerrarHoja);
+  });
+}
 function pintarCambioPin(){
   $('#app').innerHTML = `<main class="login"><div class="marca-login"><span class="logo" role="img" aria-label="MITT"></span> Abastecimiento</div>
     <h1>Crea tu PIN</h1><p class="sub">Entraste con un PIN temporal. Elige uno propio que solo tú conozcas; no puede ser obvio como 1234 o 0000.</p>
-    ${formPinHTML(!S.pinTemporal)}</main>`;
+    ${formPinHTML(!S.pinTemporal)}
+    <div class="botones" style="margin-top:14px"><button class="btn ancho" id="btnConClave" type="button">Prefiero una contraseña más segura</button></div></main>`;
   conectarFormPin($('#app'), arrancar);
+  $('#btnConClave').addEventListener('click', () => {
+    $('#app').innerHTML = `<main class="login"><div class="marca-login"><span class="logo" role="img" aria-label="MITT"></span> Abastecimiento</div>
+      <h1>Crea tu contraseña</h1><p class="sub">Reemplaza tu PIN temporal. Desde ahora entrarás con tu RUT y esta contraseña.</p>
+      ${formClaveHTML(S.pinTemporal ? '' : 'PIN actual')}
+      <div class="botones" style="margin-top:14px"><button class="btn ancho" id="btnConPin" type="button">Prefiero un PIN</button></div></main>`;
+    conectarFormClave($('#app'), arrancar);
+    $('#btnConPin').addEventListener('click', pintarCambioPin);
+  });
 }
 function pintarCuenta(){
   const u = S.boot.usuario;
@@ -684,9 +766,12 @@ function pintarCuenta(){
       <dt>Nombre</dt><dd>${esc(u.nombre)}</dd><dt>RUT</dt><dd>${esc(fmtRut(u.id))}</dd>
       <dt>Roles</dt><dd>${esc(u.roles.map(r => r.charAt(0) + r.slice(1).toLowerCase()).join(', '))}</dd>
       <dt>Faenas</dt><dd>${esc(S.boot.faenas.map(f => f.codigo).join(', '))}</dd></dl></section>
-    <section class="bloque"><h3>Cambiar PIN</h3>${formPinHTML(true)}</section>
+    ${u.claveSegura ? `<section class="bloque"><h3>Cambiar contraseña</h3>${formClaveHTML('Contraseña actual', u.id)}</section>`
+      : `<details class="bloque"><summary style="cursor:pointer;font-weight:700">Crear una contraseña más segura</summary><div style="margin-top:14px">${formClaveHTML('PIN actual', u.id)}</div></details>
+    <details class="bloque"><summary style="cursor:pointer;font-weight:700">Cambiar PIN</summary><div style="margin-top:14px">${formPinHTML(true)}</div></details>`}
     <div class="botones" style="margin-top:14px">${botonInstalarHTML()}<button class="btn peligro" id="btnSalirC">Cerrar sesión</button></div>`);
-  conectarFormPin(inn, cerrarHoja);
+  conectarFormClave(inn, cerrarHoja);
+  if (!u.claveSegura) conectarFormPin(inn, cerrarHoja);
   const bi = $('#btnInstalar', inn); if (bi) bi.addEventListener('click', pintarInstalar);
   $('#btnSalirC', inn).addEventListener('click', async () => { try { await api('salir', S.token); } catch(e){} almacen.del('abs_token'); S.token = null; S.cache = null; S.panelCache = null; cerrarHoja(); pintarLogin(); });
 }
@@ -732,7 +817,7 @@ function guiaInstalarHTML(equipo, url, unClic){
   ];
   const propio = secciones.filter(s => s[0] === equipo), otros = secciones.filter(s => s[0] !== equipo);
   return `<div class="cab"><h2 class="det-titulo" style="margin:0">Instalar como app</h2><button class="cerrar" aria-label="Cerrar">×</button></div>
-    <p class="estado-linea" style="margin:10px 0 0">Queda con su ícono, se abre sin barra del navegador y entras con el mismo RUT y PIN.</p>
+    <p class="estado-linea" style="margin:10px 0 0">Queda con su ícono, se abre sin barra del navegador y entras con el mismo RUT y PIN o contraseña.</p>
     ${unClic ? '<div class="botones" style="margin-top:14px"><button class="btn primario" id="btnInstalarYa">Instalar ahora</button></div>' : ''}
     ${propio.map(s => `<section class="bloque turno"><h3>En este equipo (${s[1]})</h3>${s[2]}</section>`).join('')}
     ${otros.map(s => `<details class="bloque"><summary style="cursor:pointer;font-weight:700">${s[1]}</summary>${s[2]}</details>`).join('')}`;
@@ -760,6 +845,7 @@ async function arrancar(){
   await cargar();
   const idIni = await idDesdeUrl();
   if (idIni) abrir(idIni);
+  else if (S.boot && S.boot.usuario.sugerirClave && !$('#hoja')) sugerirClave();
 }
 
 function pintarApp(){
@@ -1313,7 +1399,7 @@ function pintarHoja(html){
   $$('.cerrar', inn).forEach(b => b.addEventListener('click', cerrarHoja));
   return inn;
 }
-function cerrarHoja(){ const h = $('#hoja'); if (h){ h.remove(); document.body.style.overflow = ''; } S.detalle = null; }
+function cerrarHoja(){ const h = $('#hoja'); if (h){ h.remove(); document.body.style.overflow = ''; } S.detalle = null; const f = S.alCerrar; S.alCerrar = null; if (f) f(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarHoja(); });
 
 async function abrir(id){
@@ -2280,8 +2366,10 @@ const DEMO = (() => {
     solicitarAcceso: () => true,
     contratosPublicos: () => contratos.map(c => ({ codigo:c.codigo, nombre:c.nombre, faenas:c.faenas })),
     cambiarPin: (t, a, n) => { if (!/^\d{4,8}$/.test(n) || /^(\d)\1+$/.test(n) || '0123456789'.includes(n) || '9876543210'.includes(n)) throw new Error('El PIN debe tener entre 4 y 8 números y no puede ser obvio (1234, 0000, 1111...).'); return true; },
+    cambiarClave: (t, a, n) => { if (!claveCumple(n)) throw new Error('La contraseña no cumple los requisitos.'); yo.claveSegura = true; return true; },
+    posponerClave: () => true,
     salir: () => true,
-    bootstrap: () => ({ usuario:{ id:yo.id, nombre:yo.nombre, roles:yo.roles, contratos:yo.contratos || [], esCliente:false, esAdmin:true },
+    bootstrap: () => ({ usuario:{ claveSegura:!!yo.claveSegura, sugerirClave:!yo.claveSegura, id:yo.id, nombre:yo.nombre, roles:yo.roles, contratos:yo.contratos || [], esCliente:false, esAdmin:true },
       faenas:[{codigo:'DMH',nombre:'Ministro Hales'},{codigo:'CHUQUI',nombre:'Chuquicamata'},{codigo:'DRT',nombre:'Radomiro Tomic'},{codigo:'DGM',nombre:'Gabriela Mistral'}],
       contratos, tipos:TIPOS, tiposCreables:CREABLES, estados:ESTADOS_VISTA, estadosAntiguos:ANTIGUOS, rutas:RUTAS, prioridades:['Crítica','Alta','Normal'], cerrados:CERR, urlApp:'', umbral:UMBRAL, maxFotos:MAXF }),
     listar(t, f){
