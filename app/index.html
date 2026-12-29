@@ -379,6 +379,18 @@ select option{background:var(--sup);color:var(--tinta)}
 .hoja .bloque{background:var(--glass-2);border-color:var(--linea);border-radius:20px}
 .hoja .bloque.turno{border-color:var(--senal)}
 #toast{border-radius:14px}
+/* Listas EPP / Insumos (perfil PREVENCIONISTA) y grupos de la tabla de ítems */
+.tabla tr.para td{font-weight:700;background:color-mix(in srgb,var(--tinta) 7%,transparent)}
+.trab .t-mas{margin:0 0 12px}
+.con-trab .trab{padding:14px 12px 4px;margin-bottom:12px;border:1px solid var(--linea);border-left:4px solid var(--franja);border-radius:18px}
+.t-cab[hidden]{display:none}.t-tit{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:18px}.t-tit .btn{margin:0}
+.listas{margin-bottom:12px}
+.listas .cta:not(:empty){display:inline-block;min-width:22px;padding:0 6px;margin-left:4px;border-radius:11px;background:var(--senal);color:var(--sobre-senal);font-size:14px;line-height:22px}
+.epp{display:grid;grid-template-columns:80px minmax(0,1fr) 44px;gap:10px;align-items:end;padding:12px;margin-bottom:10px;border:1px solid var(--linea);border-radius:16px;background:var(--glass-2)}
+.epp label{margin:0;min-width:0}.epp input,.epp select{margin-bottom:0;width:100%}.epp .quitar{height:44px}
+.epp .e-cant{grid-column:1;grid-row:1}.epp .quitar{grid-column:3;grid-row:1}.epp .e-desc,.epp .e-talla,.epp .e-otra{grid-column:1/-1}.epp .e-mas{grid-column:1/-1;justify-self:start;margin:0}
+.epp [hidden]{display:none}.epp.error{border-color:var(--alerta)}
+@media (min-width:700px){.epp{grid-template-columns:80px minmax(0,1fr) 150px 44px}.epp .e-desc{grid-column:2;grid-row:1}.epp .e-talla{grid-column:3;grid-row:1}.epp .quitar{grid-column:4;grid-row:1}}
 </style>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -1606,7 +1618,7 @@ function abrirAccion(s, a){
   }
   $$('[data-precios]', f).forEach(box => {
     box.innerHTML = `<table><thead><tr><th class="num">Cant.</th><th>Unidad</th><th>Descripción</th><th class="num">Precio unit.</th><th class="num">Subtotal</th></tr></thead>
-      <tbody>${(s.items || []).map((i, k) => `<tr><td class="num">${esc(i.cantidad)}</td><td>${esc(i.unidad)}</td><td>${esc(i.descripcion)}</td>
+      <tbody>${(s.items || []).map((i, k) => `${filaGrupoHTML(s.items, k, 5)}<tr><td class="num">${esc(i.cantidad)}</td><td>${esc(i.unidad)}</td><td>${esc(sinPara(i))}</td>
         <td class="num"><input name="precio" data-k="${k}" inputmode="numeric" value="${i.precio ? esc(i.precio) : ''}" aria-label="Precio unitario de ${esc(i.descripcion)}" style="margin:0;min-width:96px;text-align:right"></td>
         <td class="num" data-sub="${k}"></td></tr>`).join('')}</tbody>
       <tfoot><tr><th colspan="4" class="num">Total ítems</th><th class="num" data-total></th></tr></tfoot></table>`;
@@ -1680,6 +1692,165 @@ function filaItem(cont, it){
 function leerItems(cont){
   return $$('.item', cont).map(r => ({ cantidad: r.querySelector('[name=cant]').value, unidad: r.querySelector('[name=uni]').value, descripcion: r.querySelector('[name=desc]').value })).filter(i => i.descripcion.trim());
 }
+/* ---- EPP (perfil PREVENCIONISTA) ----
+   Cada EPP es un ítem normal, sin columnas nuevas: "EPP: Zapato de seguridad, talla 42 · Para: Nombre Apellido"
+   (sin talla o sin trabajador se omite esa parte). textoEpp lo arma y deEpp lo vuelve a separar al editar o repetir. */
+const EPP = ['Zapato de seguridad','Bota de seguridad','Bota de goma','Guante de cabritilla','Guante anticorte','Guante de nitrilo','Lente de seguridad claro','Lente de seguridad oscuro','Casco de seguridad','Barbiquejo','Protector auditivo tipo fono','Tapón auditivo','Respirador medio rostro','Filtro para respirador','Overol','Chaleco reflectante','Pantalón de trabajo','Camisa de trabajo','Polera manga larga','Parka térmica','Primera capa térmica','Traje de papel desechable','Arnés de seguridad','Cubrenuca','Protector solar'];
+const T_CALZADO = ['35','36','37','38','39','40','41','42','43','44','45','46','47'], T_GUANTE = ['7','8','9','10','11'], T_ROPA = ['XS','S','M','L','XL','XXL','XXXL'];
+const SIN_TALLA = 'Sin talla', PARA = ' · Para: ';
+// Mismo criterio del servidor (soloCompraMitt_): si además es supervisor u otro rol interno, usa el formulario de siempre
+const usaListaEpp = () => S.boot.usuario.roles.indexOf('PREVENCIONISTA') >= 0 && tiposCreables().join() === 'COMPRA';
+const sinTilde = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Define qué tallas se ofrecen y la unidad. '' = desconocido: se ofrecen todas
+function claseEpp(desc){
+  const t = sinTilde(desc);
+  if (/zapat|\bbota|botin|calzado/.test(t)) return 'calzado';
+  if (/guante/.test(t)) return 'guante';
+  if (/filtro|lente|antiparra|casco|barbiquejo|auditiv|fono|tapon|cubrenuca|legionario|solar|bloqueador|careta/.test(t)) return 'sin';
+  if (/overol|buzo|chaleco|pantalon|camisa|polera|parka|chaqueta|geologo|\bcapa|traje|arnes|respirador|poleron/.test(t)) return 'ropa';
+  return '';
+}
+const unidadEpp = desc => ['calzado', 'guante'].indexOf(claseEpp(desc)) >= 0 ? 'par' : 'un';
+// El punto medio separa al trabajador: si lo escriben en un campo se cambia por un guion
+const limpioEpp = t => String(t || '').replace(/·/g, '-').replace(/\s+/g, ' ').trim();
+const textoEpp = e => 'EPP: ' + limpioEpp(e.desc) + (limpioEpp(e.talla) && e.talla !== SIN_TALLA ? ', talla ' + limpioEpp(e.talla) : '') + (limpioEpp(e.trab) ? PARA + limpioEpp(e.trab) : '');
+const esEpp = i => /^EPP: /.test(String((i && i.descripcion) || ''));
+const paraDe = i => esEpp(i) ? i.descripcion.split(PARA).slice(1).join(PARA).trim() : '';
+const sinPara = i => esEpp(i) ? i.descripcion.split(PARA)[0] : String((i && i.descripcion) || '');
+function deEpp(i){
+  const m = sinPara(i).slice(5).match(/^(.*), talla (.+)$/);
+  return { cantidad: i.cantidad, unidad: i.unidad, desc: m ? m[1] : sinPara(i).slice(5), talla: m ? m[2] : SIN_TALLA, trab: paraDe(i) };
+}
+// Título automático del PREVENCIONISTA: lo pone el servidor (tituloPrevencion_) si queda vacío; aquí, para reconocerlo y para el DEMO
+function tituloPrevencion(items, contrato){
+  const epp = items.filter(esEpp).length;
+  return 'Solicitud ' + (!epp ? 'Insumos' : epp === items.length ? 'EPP' : 'Insumos y EPP') + ' Prevención ' + contrato;
+}
+// Fila de encabezado cuando cambia el grupo (trabajador, EPP sin trabajador o insumos). Sin EPP no agrega nada.
+function filaGrupoHTML(items, k, columnas){
+  const grupo = i => paraDe(i) ? 'Para: ' + paraDe(i) : esEpp(i) ? 'EPP' : 'Insumos';
+  if (!items.some(esEpp) || (!items.some(paraDe) && items.every(esEpp))) return '';
+  return k && grupo(items[k]) === grupo(items[k - 1]) ? '' : `<tr class="para"><td colspan="${columnas}">${esc(grupo(items[k]))}</td></tr>`;
+}
+function filaEpp(cont, it, tras, otra){
+  const d = document.createElement('div'); d.className = 'epp';
+  d.innerHTML = `<label class="e-cant">Cantidad<input name="eppCant" type="number" min="1" step="1" required inputmode="numeric" value="${it && it.cantidad ? esc(it.cantidad) : 1}"></label>
+    <label class="e-desc">Descripción<input name="eppDesc" list="eppLista" autocomplete="off" value="${it ? esc(it.desc) : ''}" placeholder="Ej: Zapato de seguridad"></label>
+    <button type="button" class="quitar" aria-label="Quitar EPP">×</button>
+    <label class="e-talla">Talla<select name="eppTalla"></select></label>
+    <label class="e-otra" hidden>¿Qué talla?<input name="eppOtra" maxlength="20" placeholder="Ej: 9,5 o 52"></label>
+    <button type="button" class="btn chico e-mas">Pedir otra talla</button>`;
+  const desc = d.querySelector('[name=eppDesc]'), sel = d.querySelector('[name=eppTalla]'), otraBox = d.querySelector('.e-otra'), mas = d.querySelector('.e-mas');
+  // Si alguien ya le había puesto otra unidad se conserva mientras no cambie la descripción
+  if (it && it.unidad){ d.dataset.uni = it.unidad; d.dataset.uniDe = it.desc; }
+  let clase = null;
+  const op = v => `<option value="${v}">${v}</option>`;
+  const ver = () => { otraBox.hidden = sel.value !== 'otra'; mas.hidden = !desc.value.trim() || sel.value === SIN_TALLA; if (sel.value) d.classList.remove('error'); };
+  // quiere: talla guardada que hay que dejar puesta (al abrir la fila); sin ella se conserva la elegida si sigue sirviendo
+  const pintarTallas = quiere => {
+    const c = claseEpp(desc.value); if (c === clase && quiere === undefined) return;
+    const antes = quiere !== undefined ? quiere : sel.value; clase = c;
+    const g = { calzado: ['Calzado', T_CALZADO], guante: ['Guantes', T_GUANTE], ropa: ['Ropa', T_ROPA] };
+    sel.innerHTML = '<option value="">Elegir</option>' + (g[c] ? g[c][1].map(op).join('') : c === 'sin' ? '' :
+      Object.keys(g).map(k => `<optgroup label="${g[k][0]}">${g[k][1].map(op).join('')}</optgroup>`).join('')) + op(SIN_TALLA) + '<option value="otra">Otra</option>';
+    const esta = Array.from(sel.options).some(o => o.value === antes);
+    if (quiere && !esta){ sel.value = 'otra'; d.querySelector('[name=eppOtra]').value = quiere; }
+    else if (antes === SIN_TALLA && quiere === undefined && c !== 'sin') sel.value = '';
+    else sel.value = esta ? antes : '';
+    if (c === 'sin' && !sel.value) sel.value = SIN_TALLA;
+    ver();
+  };
+  desc.addEventListener('input', () => { pintarTallas(); ver(); });
+  sel.addEventListener('change', () => { ver(); if (sel.value === 'otra') d.querySelector('[name=eppOtra]').focus(); });
+  mas.addEventListener('click', () => otra({ desc: desc.value, cantidad: 1, talla: '' }, d).querySelector('[name=eppTalla]').focus());
+  d.querySelector('.quitar').addEventListener('click', () => { const unica = $$('.epp', cont).length === 1; d.remove(); if (unica) otra(); });
+  cont.insertBefore(d, tras ? tras.nextSibling : null);
+  pintarTallas(it ? it.talla : ''); return d;
+}
+const descDe = f => f.querySelector('[name=eppDesc]').value.trim();
+const tallaDe = f => { const v = f.querySelector('[name=eppTalla]').value; return v === 'otra' ? f.querySelector('[name=eppOtra]').value.trim() : v; };
+function leerEpps(cont){
+  return $$('.epp', cont).filter(descDe).map(f => {
+    const desc = descDe(f);
+    return { cantidad: f.querySelector('[name=eppCant]').value, unidad: f.dataset.uni && f.dataset.uniDe === desc ? f.dataset.uni : unidadEpp(desc),
+      descripcion: textoEpp({ desc, talla: tallaDe(f), trab: f.closest('.trab').querySelector('[name=trabNombre]').value }) };
+  });
+}
+// "Qué necesitas" del PREVENCIONISTA: lista de EPP (normal o separada por trabajador) y lista de insumos (la de siempre)
+const listasEppHTML = () => `<div class="segmento listas" role="radiogroup" aria-label="Lista" id="listas">
+          <label><input type="radio" name="lista" value="epp" checked><span>EPP <b class="cta" id="nEpp"></b></span></label>
+          <label><input type="radio" name="lista" value="ins"><span>Insumos <b class="cta" id="nIns"></b></span></label>
+        </div>
+        <div id="cajaEpp">
+          <div id="epps"></div>
+          <button type="button" class="btn chico" id="masTrab" style="margin:2px 0 16px">Agregar trabajador</button>
+          <datalist id="eppLista">${EPP.map(e => `<option value="${esc(e)}"></option>`).join('')}</datalist>
+        </div>`;
+function formEpp(inn, previos, agregar){
+  const epps = $('#epps', inn), items = $('#items', inn), caja = $('#itemsManual', inn);
+  const trabs = () => $$('.trab', epps), nombreDe = t => t.querySelector('[name=trabNombre]');
+  const contar = () => { $('#nEpp', inn).textContent = leerEpps(epps).length || ''; $('#nIns', inn).textContent = leerItems(items).length || ''; };
+  // Sin trabajadores es una lista normal; el primer "Agregar trabajador" convierte esa lista en la del Trabajador 1
+  const conTrab = () => epps.classList.contains('con-trab');
+  const numerar = () => {
+    trabs().forEach((t, k) => { t.querySelector('.t-num').textContent = 'Trabajador ' + (k + 1); t.querySelector('.t-cab').hidden = !conTrab(); });
+    contar();
+  };
+  const nuevoTrab = nombre => {
+    const t = document.createElement('section'); t.className = 'trab';
+    t.innerHTML = `<div class="t-cab"><div class="t-tit"><b class="t-num"></b><button type="button" class="btn chico t-quitar">Quitar</button></div>
+        <label>Nombre<input name="trabNombre" maxlength="60" autocomplete="off" value="${esc(nombre || '')}" placeholder="Nombre y apellido"></label></div>
+      <div class="t-lista"></div><button type="button" class="btn chico t-mas">Agregar EPP</button>`;
+    const li = t.querySelector('.t-lista');
+    t.nuevo = (it, tras) => { const f = filaEpp(li, it, tras, t.nuevo); contar(); return f; };
+    t.querySelector('.t-mas').addEventListener('click', () => t.nuevo().querySelector('[name=eppDesc]').focus());
+    t.querySelector('.t-quitar').addEventListener('click', () => {
+      if (trabs().length > 1) t.remove();
+      else { epps.classList.remove('con-trab'); nombreDe(t).value = ''; }
+      numerar();
+    });
+    epps.appendChild(t); return t;
+  };
+  const verLista = v => {
+    $('#cajaEpp', inn).hidden = v !== 'epp'; $('#cajaIns', inn).hidden = v !== 'ins';
+    inn.querySelector(`[name=lista][value=${v}]`).checked = true;
+  };
+  const eppPrevios = previos.filter(esEpp).map(deEpp);
+  if (eppPrevios.some(i => i.trab)) epps.classList.add('con-trab');
+  eppPrevios.forEach(i => (trabs().find(x => nombreDe(x).value === i.trab) || nuevoTrab(i.trab)).nuevo(i));
+  if (!epps.children.length) nuevoTrab().nuevo();
+  previos.filter(i => !esEpp(i)).forEach(agregar);
+  if (!items.children.length) agregar();
+  numerar();
+  verLista(previos.length && !eppPrevios.length ? 'ins' : 'epp');
+  $$('[name=lista]', inn).forEach(x => x.addEventListener('change', () => verLista(x.value)));
+  ['input', 'change', 'click'].forEach(e => caja.addEventListener(e, () => setTimeout(contar)));
+  // Un campo inválido en la lista que no se ve impediría enviar sin decir por qué: se muestra esa lista
+  caja.addEventListener('invalid', e => { if (!e.target.closest('#listas')) verLista(epps.contains(e.target) ? 'epp' : 'ins'); }, true);
+  $('#masTrab', inn).addEventListener('click', () => {
+    let t = trabs()[0];
+    if (conTrab()){ t = nuevoTrab(); t.nuevo(); } else epps.classList.add('con-trab');
+    numerar(); nombreDe(t).focus();
+  });
+  return {
+    leer: () => leerEpps(epps),
+    // Texto del problema, o '' si se puede enviar. Muestra la lista y deja el cursor donde falta el dato
+    revisar(){
+      const ir = (campo, texto) => { verLista('epp'); campo.focus(); const f = campo.closest('.epp'); if (f) f.classList.add('error'); return texto; };
+      const filas = $$('.epp', epps);
+      const sinDesc = filas.find(f => !descDe(f) && tallaDe(f));
+      if (sinDesc) return ir(sinDesc.querySelector('[name=eppDesc]'), 'Escribe qué EPP necesitas, o quita esa fila.');
+      const falta = filas.find(f => descDe(f) && !tallaDe(f));
+      if (falta) return ir(falta.querySelector(falta.querySelector('[name=eppTalla]').value === 'otra' ? '[name=eppOtra]' : '[name=eppTalla]'), 'Elige la talla de cada EPP. Si no lleva, marca "Sin talla".');
+      if (!conTrab()) return '';
+      const mal = trabs().find(t => !limpioEpp(nombreDe(t).value) !== !leerEpps(t).length);
+      if (!mal) return '';
+      const nombre = limpioEpp(nombreDe(mal).value);
+      return nombre ? ir(mal.querySelector('[name=eppDesc]'), 'Agrega al menos un EPP para ' + nombre + ', o quítalo.')
+        : ir(nombreDe(mal), 'Escribe el nombre del ' + mal.querySelector('.t-num').textContent.toLowerCase() + ', o quítalo.');
+    }
+  };
+}
 // Si el cotizador puso precios, agrega precio unitario, subtotal y total
 function tablaItemsHTML(items){
   const lista = items || [];
@@ -1687,7 +1858,7 @@ function tablaItemsHTML(items){
   const sub = i => Number(i.precio) > 0 ? Number(i.precio) * (Number(i.cantidad) || 0) : 0;
   const total = lista.reduce((t, i) => t + sub(i), 0);
   return `<div class="tabla"><table><thead><tr><th class="num">Cant.</th><th>Unidad</th><th>Descripción</th>${conPrecio ? '<th class="num">Precio unit.</th><th class="num">Subtotal</th>' : ''}</tr></thead>
-    <tbody>${lista.map(i => `<tr><td class="num">${esc(i.cantidad)}</td><td>${esc(i.unidad)}</td><td>${esc(i.descripcion)}</td>${conPrecio
+    <tbody>${lista.map((i, k) => `${filaGrupoHTML(lista, k, conPrecio ? 5 : 3)}<tr><td class="num">${esc(i.cantidad)}</td><td>${esc(i.unidad)}</td><td>${esc(sinPara(i))}</td>${conPrecio
       ? `<td class="num">${Number(i.precio) > 0 ? esc(fmtCLP(i.precio)) : ''}</td><td class="num">${sub(i) ? esc(fmtCLP(Math.round(sub(i)))) : ''}</td>` : ''}</tr>`).join('')}</tbody>
     ${conPrecio ? `<tfoot><tr><th colspan="4" class="num">Total ítems</th><th class="num">${esc(fmtCLP(Math.round(total)))}</th></tr></tfoot>` : ''}</table></div>`;
 }
@@ -1710,6 +1881,7 @@ function pintarNueva(ed, copia){
   const fechaVal = editando && ed.necesita_para ? new Date(ed.necesita_para).toISOString().slice(0, 10) : '';
   const masAbierto = !!(pre && (pre.area || fechaVal));
   const MAXF = maxFotos();
+  const conEpp = usaListaEpp();
   const inn = pintarHoja(`
     <div class="cab"><h2 class="det-titulo" style="margin:0">${editando ? 'Editar ' + esc(ed.id) : copia ? 'Repetir ' + esc(ed.id) : 'Nueva solicitud'}</h2><button class="cerrar" aria-label="Cerrar">×</button></div>
     <form id="fNueva" style="margin-top:16px">
@@ -1764,15 +1936,15 @@ function pintarNueva(ed, copia){
       </div>`}
       <div id="itemsManual">
         <div class="grupo-titulo" id="itemsTitulo">Qué necesitas</div>
-        <div id="items"></div>
-        <button type="button" class="btn chico" id="masItem" style="margin:2px 0 16px">Agregar ítem</button>
+        ${conEpp ? listasEppHTML() + '<div id="cajaIns" hidden>' : ''}<div id="items"></div>
+        <button type="button" class="btn chico" id="masItem" style="margin:2px 0 16px">Agregar ${conEpp ? 'insumo' : 'ítem'}</button>${conEpp ? '</div>' : ''}
       </div>
       <div class="grupo-titulo">Prioridad</div>
       <div class="segmento" role="radiogroup" aria-label="Prioridad" style="margin-bottom:16px">${b.prioridades.map(p => `<label><input type="radio" name="prioridad" value="${esc(p)}" ${p === prioSel ? 'checked' : ''}><span>${esc(p)}</span></label>`).join('')}</div>
       <label>Para qué es y qué pasa si no llega <span class="opc" id="motivoOpc">(opcional; obligatorio si es crítica)</span><textarea name="motivo" placeholder="Ej: La gata actual es muy alta y no sirve en terreno. Sin ella no se puede cambiar un neumático en faena.">${val('motivo')}</textarea></label>
       <details class="mas" ${masAbierto ? 'open' : ''}>
         <summary>Más detalles (opcional): título, equipo, fecha</summary>
-        <label>Título <span class="opc">(si lo dejas vacío se usa el primer ítem)</span><input name="titulo" maxlength="90" value="${val('titulo')}" placeholder="Ej: Gata tijera para camioneta 97"></label>
+        <label>Título <span class="opc">(${conEpp ? 'si lo dejas vacío se pone solo' : 'si lo dejas vacío se usa el primer ítem'})</span><input name="titulo" maxlength="90" value="${val('titulo')}" placeholder="Ej: Gata tijera para camioneta 97"></label>
         <div class="dos">
           <label>Equipo o área<input name="area" value="${val('area')}" placeholder="Ej: Camioneta 97, losa de lavado"></label>
           <label>Se necesita para<input type="date" name="necesita_para" value="${fechaVal}" ${editando ? '' : `min="${min}"`}></label>
@@ -1803,7 +1975,8 @@ function pintarNueva(ed, copia){
   selF.addEventListener('change', llenarContratos); llenarContratos();
   const items = $('#items', inn);
   const agregar = it => filaItem(items, it);
-  if (pre && pre.items && pre.items.length) pre.items.forEach(agregar); else agregar();
+  const epp = conEpp ? formEpp(inn, (pre && pre.items) || [], agregar) : null;
+  if (!epp){ if (pre && pre.items && pre.items.length) pre.items.forEach(agregar); else agregar(); }
   // Motivo obligatorio solo para prioridad crítica
   const motivo = inn.querySelector('[name=motivo]'), motivoOpc = $('#motivoOpc', inn);
   const verMotivo = () => {
@@ -1811,7 +1984,7 @@ function pintarNueva(ed, copia){
     motivo.required = crit; motivoOpc.textContent = crit ? '(obligatorio por ser crítica)' : '(opcional; obligatorio si es crítica)';
   };
   $$('[name=prioridad]', inn).forEach(r => r.addEventListener('change', verMotivo)); verMotivo();
-  if (!pre) setTimeout(() => { const d = items.querySelector('[name=desc]'); if (d) d.focus(); }, 50);
+  if (!pre) setTimeout(() => { const d = epp ? !TACTIL && inn.querySelector('[name=eppDesc]') : items.querySelector('[name=desc]'); if (d) d.focus(); }, 50);
   $('#masItem', inn).addEventListener('click', () => agregar().querySelector('[name=desc]').focus());
   $('.cerrar-n', inn).addEventListener('click', () => pre ? abrir(ed.id) : cerrarHoja());
   // Crear queda deshabilitado mientras el emergente o la cotización tengan algo pendiente
@@ -1860,17 +2033,20 @@ function pintarNueva(ed, copia){
 
   $('#fNueva', inn).addEventListener('submit', async ev => {
     ev.preventDefault();
+    const malEpp = epp && epp.revisar(); if (malEpp){ aviso(malEpp, true); return; }
     if (procesando){ aviso('Espera a que termine de procesar la foto.', true); return; }
     const f = new FormData(ev.target); const bt = ev.target.querySelector('button[type=submit]');
     const d = {
       faena: faena && editando ? faena : f.get('faena'), contrato: f.get('contrato') || '', tipo: editando ? ed.tipo : f.get('tipo'),
       titulo: f.get('titulo'), area: f.get('area'), necesita_para: f.get('necesita_para'), prioridad: f.get('prioridad'), motivo: f.get('motivo'),
-      items: leerItems(items)
+      items: (epp ? epp.leer() : []).concat(leerItems(items))
     };
+    // Si el título anterior era el automático se manda vacío: el servidor lo rehace, por si cambiaron las listas o el contrato
+    if (epp && pre && String(d.titulo || '').trim() === tituloPrevencion(pre.items || [], pre.contrato)) d.titulo = '';
     const em = emergente && d.tipo === 'EMERGENTE' ? emergente.datos() : cotizacion && d.tipo === 'COTIZACION' ? cotizacion.datos() : null;
     if (em && em.error){ aviso(em.error, true); return; }
     if (em) Object.assign(d, em.campos);
-    if (!d.items.length && d.tipo !== 'COTIZACION'){ aviso('Agrega al menos un ítem con descripción.', true); return; }
+    if (!d.items.length && d.tipo !== 'COTIZACION'){ aviso(epp ? 'Agrega al menos un EPP o un insumo.' : 'Agrega al menos un ítem con descripción.', true); return; }
     const texto = bt.textContent; bt.disabled = true; bt.textContent = editando ? 'Guardando…' : 'Creando…';
     try {
       d.fotos = fotosNuevas.slice();
@@ -2459,7 +2635,7 @@ const DEMO = (() => {
         if (!(Number(String(d.monto || '').replace(/\D/g, '')) > 0)) throw new Error('Indica el monto total del emergente firmado.');
       }
       if (!d.items || !d.items.length) throw new Error('Agrega al menos un ítem con descripción.');
-      if (!d.titulo || !d.titulo.trim()) d.titulo = lev ? ('Lev. ' + n + ': ' + lev.descripcion).slice(0, 90) : d.items[0].descripcion + (d.items.length > 1 ? ' y ' + (d.items.length - 1) + (d.items.length === 2 ? ' ítem más' : ' ítems más') : '');
+      if (!d.titulo || !d.titulo.trim()) d.titulo = yo.roles.includes('PREVENCIONISTA') ? tituloPrevencion(d.items, d.contrato) : lev ? ('Lev. ' + n + ': ' + lev.descripcion).slice(0, 90) : d.items[0].descripcion + (d.items.length > 1 ? ' y ' + (d.items.length - 1) + (d.items.length === 2 ? ' ítem más' : ' ítems más') : '');
       const s = nueva({ titulo:d.titulo.trim(), monto: Number(String(d.monto || '').replace(/\D/g, '')) || '',
         items:d.items.map(i => Object.assign({ cantidad:Number(i.cantidad) || 1, unidad:i.unidad, descripcion:i.descripcion.trim() }, i.precio ? { precio:i.precio } : {})) });
       // Flujo C: emergente con documento firmado, directo a compra sin aprobaciones internas
