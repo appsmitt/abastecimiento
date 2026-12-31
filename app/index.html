@@ -407,7 +407,13 @@ if ('serviceWorker' in navigator) window.addEventListener('load', function () {
 
 <script>
 (function () {
-  var diagnosticado = false;
+  var diagnosticado = false, pendientes = [];
+  function mostrar() {
+    if (window.__appLista || !pendientes.length) return;
+    caja().textContent += pendientes.join('');
+    pendientes = [];
+    diagnosticar();
+  }
   function caja() {
     var box = document.getElementById('errorCarga');
     if (!box) {
@@ -426,7 +432,8 @@ if ('serviceWorker' in navigator) window.addEventListener('load', function () {
     var texto = sc.text || sc.textContent || '';
     var lineas = texto.split('\n');
     caja().textContent += 'Script principal: ' + lineas.length + ' lineas, ' + texto.length + ' caracteres.\n';
-    try { new Function(texto); caja().textContent += 'new Function: sin error.\n'; }
+    // Si el texto está sano no se vuelve a ejecutar: la segunda copia daría "duplicate variable" y taparía el error real.
+    try { new Function(texto); caja().textContent += 'new Function: sin error.\n'; return; }
     catch (err) { caja().textContent += 'new Function: ' + err.message + '\n'; }
     try {
       var url = URL.createObjectURL(new Blob([texto], { type: 'text/javascript' }));
@@ -451,9 +458,13 @@ if ('serviceWorker' in navigator) window.addEventListener('load', function () {
       e.preventDefault();
       return;
     }
-    caja().textContent += 'Error al cargar la app: ' + e.message + '\nLinea ' + e.lineno + ', columna ' + e.colno + '\n';
-    setTimeout(diagnosticar, 50);
+    // Brave y Firefox en iPhone meten scripts propios (__firefox__) que fallan sin afectar la app.
+    // Solo se muestra el diagnóstico si la app no alcanzó a partir (window.__appLista se marca al final del script principal).
+    if (window.__appLista) return;
+    pendientes.push('Error al cargar la app: ' + e.message + '\nLinea ' + e.lineno + ', columna ' + e.colno + '\n');
+    if (document.readyState !== 'loading') setTimeout(mostrar, 50);
   });
+  document.addEventListener('DOMContentLoaded', function () { setTimeout(mostrar, 50); });
 })();
 </script>
 <script>
@@ -857,7 +868,15 @@ const botonInstalarHTML = () => puedeInstalar() ? '<button class="btn ancho" id=
 async function arrancar(){
   if (!S.token) return pintarLogin();
   S.cache = null; S.panelCache = null;
-  try { S.boot = await llamar('bootstrap', S.token); } catch(e){ return; }
+  // Sin esto la pantalla quedaba vacía mientras responde la planilla, y para siempre si fallaba la señal
+  $('#app').innerHTML = '<main class="login" id="arranque"><div class="marca-login"><span class="logo" role="img" aria-label="MITT"></span> Abastecimiento</div><p class="cargando">Cargando…</p></main>';
+  try { S.boot = await llamar('bootstrap', S.token); }
+  catch(e){
+    const z = $('#arranque'); if (!z) return; // sesión expirada o cambio de PIN: llamar() ya pintó esa pantalla
+    z.querySelector('.cargando').outerHTML = `<p class="error">${esc(String((e && e.message) || e).replace(/^Error:\s*/, ''))}</p><button class="btn primario ancho" id="btnReintentar" type="button">Reintentar</button>`;
+    $('#btnReintentar').addEventListener('click', arrancar);
+    return;
+  }
   if (S.faena && !S.boot.faenas.some(f => f.codigo === S.faena)) S.faena = '';
   pintarApp();
   await cargar();
@@ -2737,6 +2756,7 @@ const DEMO = (() => {
   };
 })();
 
+window.__appLista = true;
 arrancar();
 </script>
 </body>
